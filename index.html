@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>EduPro - Sistema Docente Offline-First</title>
+  <!-- Firebase SDKs desde CDN -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    body {
+      background: #f4f7fc;
+      color: #1e293b;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+    .app-container {
+      width: 100%;
+      max-width: 800px;
+      background: white;
+      border-radius: 1.5rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: #0f172a;
+      color: white;
+      padding: 1.2rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    header h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+    }
+    .status-badge {
+      background: #334155;
+      padding: 0.3rem 0.8rem;
+      border-radius: 2rem;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .online-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+    .offline-dot {
+      background: #f87171;
+    }
+    .pending-badge {
+      background: #f59e0b;
+      color: black;
+      font-weight: bold;
+      margin-left: 0.5rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 1rem;
+    }
+    main {
+      padding: 1.5rem;
+      flex: 1;
+    }
+    .auth-section, .dashboard {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 2px solid #e2e8f0;
+      flex-wrap: wrap;
+    }
+    .tab {
+      background: none;
+      border: none;
+      padding: 0.7rem 1.2rem;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      border-radius: 0.5rem 0.5rem 0 0;
+      transition: 0.2s;
+      font-size: 0.9rem;
+    }
+    .tab.active {
+      color: #0f172a;
+      background: #f1f5f9;
+      border-bottom: 3px solid #0f172a;
+    }
+    .panel {
+      display: none;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .panel.active {
+      display: flex;
+    }
+    .student-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-height: 400px;
+      overflow-y: auto;
+      background: #f8fafc;
+      border-radius: 0.8rem;
+      padding: 0.5rem;
+    }
+    .student-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: white;
+      padding: 0.6rem 0.8rem;
+      border-radius: 0.6rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .student-row select, .student-row input {
+      padding: 0.3rem;
+      border-radius: 0.4rem;
+      border: 1px solid #cbd5e1;
+      font-size: 0.85rem;
+    }
+    button {
+      background: #0f172a;
+      color: white;
+      border: none;
+      padding: 0.7rem 1.2rem;
+      border-radius: 0.7rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      font-size: 0.9rem;
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    button.secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .sync-btn {
+      background: #0284c7;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    input, select {
+      padding: 0.5rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.6rem;
+      width: 100%;
+      font-size: 0.9rem;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .incident-card {
+      background: #fff7ed;
+      border-left: 4px solid #f97316;
+      padding: 0.6rem;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .error {
+      color: #dc2626;
+      background: #fee2e2;
+      padding: 0.5rem;
+      border-radius: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+<div class="app-container" id="appContainer">
+  <header>
+    <h1>📚 EduPro</h1>
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+      <span class="status-badge" id="onlineStatus"><span class="online-dot" id="statusDot"></span> <span id="statusText">En línea</span></span>
+      <span id="pendingSyncBadge" class="pending-badge" style="display: none;">0 pendientes</span>
+      <button id="logoutBtn" style="display: none;" class="secondary">Salir</button>
+    </div>
+  </header>
+  <main>
+    <!-- Sección de autenticación -->
+    <div id="authSection" class="auth-section">
+      <h2>Acceso Docente</h2>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="emailInput" placeholder="correo@ejemplo.com">
+      </div>
+      <div class="form-group">
+        <label>Contraseña</label>
+        <input type="password" id="passInput" placeholder="••••••">
+      </div>
+      <div style="display: flex; gap: 0.5rem;">
+        <button id="loginBtn">Ingresar</button>
+        <button id="registerBtn" class="secondary">Registrarse</button>
+      </div>
+      <div id="authError" class="error" style="display: none;"></div>
+    </div>
+
+    <!-- Dashboard (oculto hasta login) -->
+    <div id="dashboard" class="dashboard" style="display: none;">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h3 id="welcomeMsg"></h3>
+        <span id="courseBadge" style="background:#e0e7ff; padding:0.3rem 0.8rem; border-radius:1rem;"></span>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-panel="attendancePanel">📋 Asistencia</button>
+        <button class="tab" data-panel="gradesPanel">📊 Notas</button>
+        <button class="tab" data-panel="incidentsPanel">⚠️ Incidencias</button>
+        <button class="tab sync-btn" data-panel="syncPanel" id="syncTabBtn">🔄 Sincronizar</button>
+      </div>
+
+      <!-- Panel Asistencia -->
+      <div id="attendancePanel" class="panel active">
+        <div style="display: flex; gap: 0.5rem; align-items:center;">
+          <label>Fecha:</label>
+          <input type="date" id="attendanceDate">
+        </div>
+        <div class="student-list" id="attendanceList"></div>
+        <button id="saveAttendanceLocal">💾 Guardar cambios locales</button>
+      </div>
+
+      <!-- Panel Notas -->
+      <div id="gradesPanel" class="panel">
+        <div style="display: flex; gap: 0.5rem; flex-wrap:wrap;">
+          <div><label>Trimestre</label><select id="trimestreSelect"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+          <div><label>Materia</label><select id="materiaSelect"><option value="matematicas">Matemáticas</option><option value="fisica">Física</option><option value="literatura">Literatura</option></select></div>
+        </div>
+        <div class="student-list" id="gradesList"></div>
+        <button id="saveGradesLocal">💾 Guardar cambios locales</button>
+      </div>
+
+      <!-- Panel Incidencias -->
+      <div id="incidentsPanel" class="panel">
+        <h4>Registrar incidencia</h4>
+        <div style="display: flex; gap: 0.5rem; flex-wrap:wrap;">
+          <select id="incStudentSelect"></select>
+          <select id="incTipo">
+            <option value="leve">Leve</option>
+            <option value="grave">Grave</option>
+          </select>
+          <select id="incCodigo">
+            <option value="LLEGADA_TARDE">Llegada tarde</option>
+            <option value="SIN_TAREA">Sin tarea</option>
+            <option value="FALTA_RESPETO">Falta de respeto</option>
+          </select>
+          <input type="date" id="incFecha">
+        </div>
+        <button id="addIncidentLocal">➕ Añadir (local)</button>
+        <div id="incidentsList" style="margin-top:1rem;"></div>
+      </div>
+      
+      <!-- Panel Sincronización -->
+      <div id="syncPanel" class="panel">
+        <h4>Estado de sincronización</h4>
+        <p>Cambios sin sincronizar: <span id="syncCount">0</span></p>
+        <button id="syncNowBtn" class="sync-btn">🚀 Sincronizar ahora</button>
+        <div id="syncResult"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  (function() {
+    // ========== CONFIGURACIÓN DE FIREBASE (PROPORCIONADA) ==========
+    const firebaseConfig = {
+      apiKey: "AIzaSyB-ibVSCMG82cKSn7-xYr_8ZBO7UkUfsm4",
+      authDomain: "colegio-22f89.firebaseapp.com",
+      projectId: "colegio-22f89",
+      storageBucket: "colegio-22f89.firebasestorage.app",
+      messagingSenderId: "759872846489",
+      appId: "1:759872846489:web:5a079e40c4ebc0c9c71608"
+    };
+
+    // Inicializar Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // Habilitar persistencia offline (cache local crítica)
+    db.enableIndexedDbPersistence({ synchronizeTabs: true })
+      .then(() => console.log('✅ Persistencia offline activada'))
+      .catch((err) => {
+        if (err.code === 'failed-precondition') {
+          console.warn('⚠️ Múltiples pestañas abiertas, persistencia limitada');
+        } else if (err.code === 'unimplemented') {
+          console.warn('⚠️ Navegador no soporta persistencia');
+        }
+      });
+
+    // ========== VARIABLES GLOBALES DE ESTADO ==========
+    let currentUser = null;           // Datos del usuario logueado (incluye rol y curso)
+    let studentsCache = [];           // Lista de estudiantes del curso
+    let pendingChanges = {            // Cambios locales no sincronizados
+      attendance: {},                // clave: fecha_curso, valor: objeto asistencias
+      grades: {},                    // clave: curso_trimestre, valor: objeto materias
+      incidents: []                  // array de incidencias nuevas
+    };
+    let currentAttendanceData = {};   // Datos cargados de asistencia para la fecha seleccionada
+    let currentGradesData = {};       // Datos cargados de notas para trimestre/materia
+
+    // ========== ELEMENTOS UI ==========
+    const authSection = document.getElementById('authSection');
+    const dashboard = document.getElementById('dashboard');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const loginBtn = document.getElementById('loginBtn');
+    const registerBtn = document.getElementById('registerBtn');
+    const emailInput = document.getElementById('emailInput');
+    const passInput = document.getElementById('passInput');
+    const authError = document.getElementById('authError');
+    const welcomeMsg = document.getElementById('welcomeMsg');
+    const courseBadge = document.getElementById('courseBadge');
+    const onlineStatus = document.getElementById('onlineStatus');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const pendingSyncBadge = document.getElementById('pendingSyncBadge');
+    const tabs = document.querySelectorAll('.tab');
+    const panels = document.querySelectorAll('.panel');
+
+    // Asistencia
+    const attendanceDate = document.getElementById('attendanceDate');
+    const attendanceList = document.getElementById('attendanceList');
+    const saveAttendanceLocalBtn = document.getElementById('saveAttendanceLocal');
+    // Notas
+    const trimestreSelect = document.getElementById('trimestreSelect');
+    const materiaSelect = document.getElementById('materiaSelect');
+    const gradesList = document.getElementById('gradesList');
+    const saveGradesLocalBtn = document.getElementById('saveGradesLocal');
+    // Incidencias
+    const incStudentSelect = document.getElementById('incStudentSelect');
+    const incTipo = document.getElementById('incTipo');
+    const incCodigo = document.getElementById('incCodigo');
+    const incFecha = document.getElementById('incFecha');
+    const addIncidentLocalBtn = document.getElementById('addIncidentLocal');
+    const incidentsList = document.getElementById('incidentsList');
+    // Sync
+    const syncCount = document.getElementById('syncCount');
+    const syncNowBtn = document.getElementById('syncNowBtn');
+    const syncResult = document.getElementById('syncResult');
+
+    // ========== FUNCIONES DE RED Y SINCRONIZACIÓN ==========
+    function updateOnlineStatus() {
+      const online = navigator.onLine;
+      statusDot.className = online ? 'online-dot' : 'offline-dot';
+      statusText.textContent = online ? 'En línea' : 'Sin conexión';
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+
+    function updatePendingBadge() {
+      let total = Object.keys(pendingChanges.attendance).length + Object.keys(pendingChanges.grades).length + pendingChanges.incidents.length;
+      if (total > 0) {
+        pendingSyncBadge.style.display = 'inline-block';
+        pendingSyncBadge.textContent = total + ' pendientes';
+      } else {
+        pendingSyncBadge.style.display = 'none';
+      }
+    }
+
+    // Guardar en localStorage los cambios pendientes (persistencia ante cierre)
+    function savePendingToStorage() {
+      localStorage.setItem('pendingChanges', JSON.stringify(pendingChanges));
+    }
+    function loadPendingFromStorage() {
+      const stored = localStorage.getItem('pendingChanges');
+      if (stored) {
+        try {
+          pendingChanges = JSON.parse(stored);
+        } catch(e) {}
+      }
+    }
+    loadPendingFromStorage();
+
+    // ========== AUTENTICACIÓN ==========
+    auth.onAuthStateChanged(async (user) => {
+      if (user) {
+        // Usuario logueado
+        authSection.style.display = 'none';
+        dashboard.style.display = 'flex';
+        logoutBtn.style.display = 'inline-block';
+        // Obtener datos de Firestore (users/{uid})
+        try {
+          const userDoc = await db.collection('users').doc(user.uid).get();
+          if (userDoc.exists) {
+            currentUser = { uid: user.uid, email: user.email, ...userDoc.data() };
+            welcomeMsg.textContent = `Bienvenido/a, ${currentUser.email}`;
+            courseBadge.textContent = `Curso: ${currentUser.curso || 'No asignado'}`;
+            // Cargar estudiantes del curso (cache)
+            await loadStudents(currentUser.curso);
+            // Cargar datos iniciales para asistencia (fecha actual)
+            attendanceDate.value = new Date().toISOString().split('T')[0];
+            loadAttendanceForDate();
+            // Preparar incidencias
+            populateIncidentStudentSelect();
+            loadIncidentsFromCache();
+            updatePendingBadge();
+          } else {
+            // Si no existe documento, mostrar error
+            authError.textContent = 'Perfil no encontrado. Contacte al administrador.';
+            authError.style.display = 'block';
+            await auth.signOut();
+          }
+        } catch (err) {
+          console.error(err);
+          authError.textContent = 'Error al cargar perfil.';
+          authError.style.display = 'block';
+          await auth.signOut();
+        }
+      } else {
+        // No logueado
+        authSection.style.display = 'flex';
+        dashboard.style.display = 'none';
+        logoutBtn.style.display = 'none';
+        currentUser = null;
+        studentsCache = [];
+      }
+    });
+
+    loginBtn.addEventListener('click', async () => {
+      const email = emailInput.value.trim();
+      const pass = passInput.value;
+      try {
+        await auth.signInWithEmailAndPassword(email, pass);
+        authError.style.display = 'none';
+      } catch (err) {
+        authError.textContent = 'Error: ' + err.message;
+        authError.style.display = 'block';
+      }
+    });
+
+    registerBtn.addEventListener('click', async () => {
+      const email = emailInput.value.trim();
+      const pass = passInput.value;
+      if (!email || !pass) return;
+      try {
+        const cred = await auth.createUserWithEmailAndPassword(email, pass);
+        // Crear documento en users
+        const curso = prompt('Ingrese el curso asignado (ej: 6toA):') || '6toA';
+        await db.collection('users').doc(cred.user.uid).set({
+          email: email,
+          rol: 'docente',
+          curso: curso
+        });
+        // Forzar recarga de datos
+        authError.style.display = 'none';
+      } catch (err) {
+        authError.textContent = 'Error: ' + err.message;
+        authError.style.display = 'block';
+      }
+    });
+
+    logoutBtn.addEventListener('click', () => auth.signOut());
+
+    // ========== CARGA DE ESTUDIANTES (SOLO UNA VEZ POR SESIÓN) ==========
+    async function loadStudents(curso) {
+      if (!curso) return;
+      if (studentsCache.length > 0 && studentsCache[0].curso === curso) return; // ya cargados
+      // Usar getDocs (no onSnapshot) para lectura única y barata
+      const snap = await db.collection('students').where('curso', '==', curso).get();
+      studentsCache = [];
+      snap.forEach(doc => {
+        studentsCache.push({ id: doc.id, ...doc.data() });
+      });
+      // Ordenar por nombre
+      studentsCache.sort((a,b) => (a.nombre || '').localeCompare(b.nombre || ''));
+    }
+
+    function populateIncidentStudentSelect() {
+      incStudentSelect.innerHTML = '';
+      studentsCache.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.nombre || s.id;
+        incStudentSelect.appendChild(opt);
+      });
+    }
+
+    // ========== ASISTENCIA ==========
+    function getAttendanceDocId(dateStr, curso) {
+      return `${dateStr}_${curso}`;
+    }
+
+    async function loadAttendanceForDate() {
+      if (!currentUser || !attendanceDate.value) return;
+      const dateStr = attendanceDate.value;
+      const docId = getAttendanceDocId(dateStr, currentUser.curso);
+      // Primero verificar si hay cambios locales pendientes para esta fecha
+      if (pendingChanges.attendance[docId]) {
+        currentAttendanceData = pendingChanges.attendance[docId];
+        renderAttendance();
+        return;
+      }
+      // Si no, leer de Firestore (getDoc para una sola lectura)
+      try {
+        const docRef = db.collection('asistencias').doc(docId);
+        const docSnap = await docRef.get();
+        if (docSnap.exists) {
+          currentAttendanceData = docSnap.data().asistencias || {};
+        } else {
+          // Si no existe, inicializar con todos los estudiantes en vacío (luego el docente marca)
+          currentAttendanceData = {};
+          studentsCache.forEach(s => {
+            currentAttendanceData[s.id] = ''; // '' = sin marcar
+          });
+        }
+      } catch (err) {
+        console.error(err);
+        // Offline: usar datos vacíos
+        currentAttendanceData = {};
+      }
+      renderAttendance();
+    }
+
+    function renderAttendance() {
+      attendanceList.innerHTML = '';
+      if (!studentsCache.length) {
+        attendanceList.innerHTML = '<p>No hay estudiantes asignados.</p>';
+        return;
+      }
+      studentsCache.forEach(s => {
+        const value = currentAttendanceData[s.id] || '';
+        const row = document.createElement('div');
+        row.className = 'student-row';
+        row.innerHTML = `
+          <span>${s.nombre || s.id}</span>
+          <select data-student="${s.id}" class="att-select">
+            <option value="">--</option>
+            <option value="p" ${value==='p'?'selected':''}>Presente</option>
+            <option value="f" ${value==='f'?'selected':''}>Falta</option>
+            <option value="r" ${value==='r'?'selected':''}>Retraso</option>
+          </select>
+        `;
+        attendanceList.appendChild(row);
+      });
+      // Event listeners para cambios en select
+      document.querySelectorAll('.att-select').forEach(select => {
+        select.addEventListener('change', (e) => {
+          const studentId = e.target.getAttribute('data-student');
+          currentAttendanceData[studentId] = e.target.value;
+        });
+      });
+    }
+
+    saveAttendanceLocalBtn.addEventListener('click', () => {
+      if (!attendanceDate.value) return;
+      const docId = getAttendanceDocId(attendanceDate.value, currentUser.curso);
+      pendingChanges.attendance[docId] = { ...currentAttendanceData };
+      savePendingToStorage();
+      updatePendingBadge();
+      alert('Asistencia guardada localmente. Recuerde sincronizar.');
+    });
+
+    attendanceDate.addEventListener('change', loadAttendanceForDate);
+
+    // ========== NOTAS ==========
+    function getGradesDocId(curso, trimestre) {
+      return `${curso}_trimestre${trimestre}`;
+    }
+
+    async function loadGrades() {
+      if (!currentUser) return;
+      const trimestre = trimestreSelect.value;
+      const materia = materiaSelect.value;
+      const docId = getGradesDocId(currentUser.curso, trimestre);
+      // Verificar pendientes locales
+      if (pendingChanges.grades[docId]) {
+        currentGradesData = pendingChanges.grades[docId];
+        renderGrades(materia);
+        return;
+      }
+      // Leer de Firestore
+      try {
+        const docRef = db.collection('grades').doc(docId);
+        const docSnap = await docRef.get();
+        if (docSnap.exists) {
+          currentGradesData = docSnap.data() || {};
+        } else {
+          currentGradesData = { matematicas: {}, fisica: {}, literatura: {} };
+        }
+      } catch (err) {
+        console.error(err);
+        currentGradesData = { matematicas: {}, fisica: {}, literatura: {} };
+      }
+      renderGrades(materia);
+    }
+
+    function renderGrades(materia) {
+      gradesList.innerHTML = '';
+      if (!studentsCache.length) return;
+      const materiaNotas = currentGradesData[materia] || {};
+      studentsCache.forEach(s => {
+        const nota = materiaNotas[s.id] !== undefined ? materiaNotas[s.id] : '';
+        const row = document.createElement('div');
+        row.className = 'student-row';
+        row.innerHTML = `
+          <span>${s.nombre || s.id}</span>
+          <input type="number" min="0" max="100" value="${nota}" data-student="${s.id}" class="grade-input" placeholder="Nota">
+        `;
+        gradesList.appendChild(row);
+      });
+      document.querySelectorAll('.grade-input').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const studentId = e.target.getAttribute('data-student');
+          if (!currentGradesData[materia]) currentGradesData[materia] = {};
+          currentGradesData[materia][studentId] = parseInt(e.target.value) || 0;
+        });
+      });
+    }
+
+    saveGradesLocalBtn.addEventListener('click', () => {
+      const trimestre = trimestreSelect.value;
+      const docId = getGradesDocId(currentUser.curso, trimestre);
+      // Mezclar las notas actuales con el documento existente
+      if (!pendingChanges.grades[docId]) {
+        pendingChanges.grades[docId] = JSON.parse(JSON.stringify(currentGradesData));
+      } else {
+        // fusionar solo la materia actual
+        const materia = materiaSelect.value;
+        pendingChanges.grades[docId][materia] = { ...currentGradesData[materia] };
+      }
+      savePendingToStorage();
+      updatePendingBadge();
+      alert('Notas guardadas localmente. Sincronice para subir.');
+    });
+
+    trimestreSelect.addEventListener('change', loadGrades);
+    materiaSelect.addEventListener('change', () => {
+      const materia = materiaSelect.value;
+      // Si los datos ya están cargados, solo re-renderizar
+      if (Object.keys(currentGradesData).length > 0) {
+        renderGrades(materia);
+      } else {
+        loadGrades();
+      }
+    });
+
+    // ========== INCIDENCIAS ==========
+    function loadIncidentsFromCache() {
+      // Mostrar incidencias locales pendientes + podríamos cargar de Firestore (poco frecuente)
+      incidentsList.innerHTML = '';
+      pendingChanges.incidents.forEach((inc, idx) => {
+        const student = studentsCache.find(s => s.id === inc.studentId);
+        const nombre = student ? student.nombre : inc.studentId;
+        const card = document.createElement('div');
+        card.className = 'incident-card';
+        card.innerHTML = `<strong>${nombre}</strong> - ${inc.codigo} (${inc.tipo}) - ${inc.fecha}`;
+        incidentsList.appendChild(card);
+      });
+      // También podríamos cargar últimas incidencias de Firestore, pero por lazy no lo hacemos ahora
+    }
+
+    addIncidentLocalBtn.addEventListener('click', () => {
+      const studentId = incStudentSelect.value;
+      const tipo = incTipo.value;
+      const codigo = incCodigo.value;
+      const fecha = incFecha.value || new Date().toISOString().split('T')[0];
+      if (!studentId) return;
+      pendingChanges.incidents.push({
+        studentId,
+        tipo,
+        codigo,
+        fecha,
+        docente: currentUser.uid
+      });
+      savePendingToStorage();
+      updatePendingBadge();
+      loadIncidentsFromCache();
+    });
+
+    // ========== SINCRONIZACIÓN (BATCH WRITE) ==========
+    syncNowBtn.addEventListener('click', async () => {
+      if (!navigator.onLine) {
+        syncResult.textContent = '❌ Sin conexión. Conéctese para sincronizar.';
+        return;
+      }
+      syncResult.textContent = '⏳ Sincronizando...';
+      const batch = db.batch();
+      let opsCount = 0;
+
+      // Asistencia
+      for (const [docId, asistencias] of Object.entries(pendingChanges.attendance)) {
+        const ref = db.collection('asistencias').doc(docId);
+        batch.set(ref, {
+          curso: currentUser.curso,
+          fecha: docId.split('_')[0],
+          asistencias: asistencias,
+          ultimaActualizacion: Date.now()
+        }, { merge: true });
+        opsCount++;
+      }
+
+      // Notas
+      for (const [docId, materias] of Object.entries(pendingChanges.grades)) {
+        const ref = db.collection('grades').doc(docId);
+        // el docId tiene formato curso_trimestreX
+        const [curso, trimestrePart] = docId.split('_');
+        const trimestre = trimestrePart.replace('trimestre', '');
+        batch.set(ref, {
+          curso: curso,
+          trimestre: parseInt(trimestre),
+          ...materias
+        }, { merge: true });
+        opsCount++;
+      }
+
+      // Incidencias (cada una documento individual)
+      for (const inc of pendingChanges.incidents) {
+        const ref = db.collection('incidents').doc(); // autogenerado
+        batch.set(ref, {
+          studentId: inc.studentId,
+          curso: currentUser.curso,
+          tipo: inc.tipo,
+          codigo: inc.codigo,
+          fecha: inc.fecha,
+          docente: inc.docente
+        });
+        opsCount++;
+      }
+
+      if (opsCount === 0) {
+        syncResult.textContent = '✅ Nada que sincronizar.';
+        return;
+      }
+
+      try {
+        await batch.commit();
+        // Limpiar pendientes
+        pendingChanges = { attendance: {}, grades: {}, incidents: [] };
+        savePendingToStorage();
+        updatePendingBadge();
+        syncResult.textContent = `✅ Sincronización exitosa (${opsCount} operaciones).`;
+        // Recargar datos desde Firestore para reflejar estado real
+        if (Object.keys(pendingChanges.attendance).length === 0) {
+          loadAttendanceForDate();
+        }
+        loadGrades();
+        loadIncidentsFromCache();
+      } catch (err) {
+        console.error(err);
+        syncResult.textContent = '❌ Error al sincronizar: ' + err.message;
+      }
+    });
+
+    // ========== NAVEGACIÓN POR PESTAÑAS (LAZY) ==========
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        // Quitar active de todas
+        tabs.forEach(t => t.classList.remove('active'));
+        panels.forEach(p => p.classList.remove('active'));
+        // Activar seleccionada
+        tab.classList.add('active');
+        const panelId = tab.getAttribute('data-panel');
+        document.getElementById(panelId).classList.add('active');
+        // Lazy loading al cambiar de pestaña
+        if (panelId === 'attendancePanel') loadAttendanceForDate();
+        else if (panelId === 'gradesPanel') loadGrades();
+        else if (panelId === 'incidentsPanel') loadIncidentsFromCache();
+        else if (panelId === 'syncPanel') {
+          document.getElementById('syncCount').textContent = 
+            Object.keys(pendingChanges.attendance).length + Object.keys(pendingChanges.grades).length + pendingChanges.incidents.length;
+        }
+      });
+    });
+
+    // Inicializar fecha de incidencia hoy
+    incFecha.value = new Date().toISOString().split('T')[0];
+
+    // Al iniciar, si hay usuario logueado, los listeners de authStateChanged se encargan
+  })();
+</script>
+</body>
+</html>
