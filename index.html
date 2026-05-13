@@ -300,7 +300,11 @@
     const db = firebase.firestore();
 
     // Habilitar persistencia offline (cache local crítica)
-    db.enableIndexedDbPersistence({ synchronizeTabs: true })
+    dfirebase.firestore().enablePersistence()
+  .then(() => console.log('✅ Persistencia offline activada'))
+  .catch((err) => {
+    console.warn('⚠️ Persistencia no disponible:', err.code);
+  });
       .then(() => console.log('✅ Persistencia offline activada'))
       .catch((err) => {
         if (err.code === 'failed-precondition') {
